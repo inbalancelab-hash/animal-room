@@ -83,6 +83,8 @@ header .how1{margin-left:auto;padding:0 14px}header .how1+.find{margin-left:0}
 .vis{position:absolute;right:22px;top:20px;z-index:3;display:grid;justify-items:center;color:#fff}.vis[hidden]{display:none}.vis i{position:relative;display:block;width:148px;height:148px;border-radius:50%;border:5px solid #fff;box-shadow:0 5px 20px #0007;overflow:hidden;background:#39422f}.vis i span{position:absolute;display:block}.vis i img,.vis i video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.vis b{background:#f3b62b;color:#232a20;border-radius:20px;padding:4px 13px;font-size:16px;margin-top:-22px;position:relative;z-index:2}
 @media(max-width:980px){.vis i{width:124px;height:124px}}
 .vis i video{z-index:1;opacity:0;transition:opacity .4s}.vis i video.on{opacity:1}
+
+.look.dl .demo:not([hidden]){display:flex}.look .demo{background:#e4ecfb}.look .demo button{border-color:#7f9cd6}.look .demo [aria-pressed=true]{background:#234a94;color:#fff}
 </style></head><body><header></header><div class="demo" id="demo" hidden></div><main id="m"><div class="pg"><h1>동물 친구를 부르고 있어요</h1></div></main><div class="pop" id="pop" role="status" hidden></div><dialog id="win"></dialog><dialog id="fx" tabindex="-1"></dialog><dialog id="dic"><form data-f="dic" class="add"><input id="dq" maxlength="30" autocomplete="off" autocapitalize="off" placeholder="모르는 낱말 적기" aria-label="모르는 낱말"><button class="big">찾기</button></form><div id="dr" aria-live="polite"></div><button class="lk" data-close="1">닫기</button></dialog>
 <script>
 // 화면과 구글 시트 쪽이 같이 쓰는 계산 (용돈, 아픈 날)
@@ -571,18 +573,39 @@ const U = {t:'home',skip:[],all:false,ko:false,day:null,cur:null,st:null,say:'',
 let S = null, T = null;
 const $ = s => document.querySelector(s), esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 // WEB = 화면만 따로 둔 판(탭 크롬용). 화면에는 자료도 시트 주소도 없고, 주소 뒤 # 다음의 열쇠(배포 id)가 있어야 자료를 부른다. 한 번 열면 기기에 기억한다.
-const WEB = 'true' === 'true', KEY = (() => { if (!WEB) return ''; const ok = k => /^AKfy[\w-]{40,120}$/.test(k || '') ? k : ''; const h = ok(location.hash.slice(1)); try { if (h) localStorage.setItem('key1', h); return h || ok(localStorage.getItem('key1')) } catch (_) { return h } })();
+// LOOK = 엄마 보기(주소에 ?look=1). 처음에 자료를 한 번 읽기만 하고, 그 뒤에 누르는 것은 이 화면 안에서만 바뀐다. 시트로는 PEEK에 있는 읽기만 보낸다.
+const WEB = 'true' === 'true', LOOK = WEB && /[?&]look=1(&|$)/.test(location.search), PEEK = ['load', 'pics', 'clip', 'word'], KEY = (() => { if (!WEB) return ''; const ok = k => /^AKfy[\w-]{40,120}$/.test(k || '') ? k : ''; const h = ok(location.hash.slice(1)); try { if (h && !LOOK) localStorage.setItem('key1', h); return h || ok(localStorage.getItem('key1')) } catch (_) { return h } })();
 const LIVE = WEB || typeof google !== 'undefined' && google.script;
 // 설치판이 시트와 말하는 길 두 가지. 구글 계정이 여러 개이거나 자녀 계정이면 첫째 길(google.script.run)이 막힐 수 있어서, 그때는 로그인 없이 주소로 바로 부른다.
 const EXEC = 'https://script.google.com/macros/s/' + (WEB ? KEY : '') + '/exec';
 const wait = (p, ms, n) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error(n + ' 답이 없음')), ms); p.then(v => { clearTimeout(t); ok(v) }, e => { clearTimeout(t); no(e) }) });
 const byRun = (f, p) => new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(e => no(e || new Error('이유 없음')))[f](p));
-const byNet = async (f, p) => { const r = await fetch(EXEC, {method: 'POST', credentials: 'omit', body: JSON.stringify({f, p})}), t = await r.text(); let o; try { o = JSON.parse(t) } catch (_) { throw new Error('주소 답 ' + r.status) } if (o.err) throw new Error(o.err); return o.v };
+const byNet = async (f, p) => { if (LOOK && !PEEK.includes(f)) throw new Error('엄마 보기에서는 저장하지 않아요.'); const r = await fetch(EXEC, {method: 'POST', credentials: 'omit', body: JSON.stringify({f, p})}), t = await r.text(); let o; try { o = JSON.parse(t) } catch (_) { throw new Error('주소 답 ' + r.status) } if (o.err) throw new Error(o.err); return o.v };
 let WAY = byRun;
 // 처음 여는 자료: 첫째 길이 막히면 둘째 길로 열고, 그 뒤로도 열린 길만 쓴다
 async function first() { if (!LIVE) return call('load'); let a; if (WEB) { if (!KEY) throw new Error('열쇠 없는 주소'); WAY = byNet; return wait(byNet('load'), 25000, '주소') } try { const v = await wait(byRun('load'), 20000, '1번 길'); if (!v) throw new Error('빈 답'); WAY = byRun; return v } catch (e) { a = e }
   try { const v = await wait(byNet('load'), 25000, '2번 길'); WAY = byNet; return v } catch (b) { throw new Error('1) ' + (a?.message || a) + ' / 2) ' + (b?.message || b)) } }
-const call = (f, p) => LIVE ? WAY(f, p) : new Promise((ok, no) => setTimeout(() => { try { ok(JSON.parse(JSON.stringify(window[f](p)))) } catch (e) { no(e) } }, 30));
+/* 엄마 보기: REAL = 처음 읽은 진짜 모습(안 바뀜), MOCK = 눌러 보며 바뀌는 사본 */
+const copy = o => JSON.parse(JSON.stringify(o)); let REAL = null, MOCK = null;
+const lookSet = blank => { const M = MOCK = copy(REAL); M.rec = M.rec.filter(r => r[0] !== M.day); if (blank) { M.tasks.forEach(t => t.done = false); M.extra = []; M.coins = M.coins.filter(c => !(c.date === M.today && /^(영어|학원|치료)$/.test(c.type) || restDays(c).includes(M.today))); M.mis.forEach(m => { if (m.done) mark(m, false, '') }) } set(copy(M)) };
+const mark = (m, on, txt) => { const i = dow(MOCK.today); if (m.done === on) return; m.cnt = Math.max(0, m.cnt + (on ? 1 : -1)); m.done = m.days[i] = on; m.txt = on ? txt : '' };
+const MOVE = {
+  load() {}, check(p) { MOCK.tasks.find(t => t.row === p.row).done = p.done },
+  more(p) { if (MOCK.extra.length > 4) throw new Error('하루에 다섯 개까지 적을 수 있어요.'); MOCK.extra.push(p.name) },
+  unmore(p) { const i = MOCK.extra.lastIndexOf(p.name); if (i >= 0) MOCK.extra.splice(i, 1) },
+  cure(p) { if (!tally(MOCK).gauge) return; if (MOCK.extra.length < 5) MOCK.extra.push(p.name); note('치료', p.sym) },
+  story(p) { if (!MOCK.coins.some(c => c.type === '영어' && c.date === MOCK.today)) note('영어', p.name, 0, '', p.id); MOCK.tasks.forEach(t => { if (t.eng) t.done = true }) },
+  academy(p) { note('학원', p.name) },
+  unac(p) { const c = MOCK.coins.findLast(c => c.date === MOCK.today && c.type === '학원' && c.name === p.name); if (c) c.type = '되돌림' },
+  allowance(p) { if (MOCK.coins.some(c => c.type === '용돈' && c.state === '신청')) throw new Error('엄마가 먼저 말한 것을 보고 있어요.'); if (tally(MOCK).total < p.won) throw new Error('아직 조금 모자라요.'); note('용돈', '용돈', -p.won, '신청') },
+  naming(p) { note('이름', p.name.slice(0, 10), 0, '', p.id) },
+  stamp(p) { mark(MOCK.mis.find(m => m.n === p.n), p.done === true, p.txt) },
+  rest(p) { if (MOCK.coins.some(c => restDays(c).some(d => d >= p.from && d <= p.to))) throw new Error('그날은 벌써 엄마에게 말했어요.'); note('쉼', p.why, 0, '신청', p.to, p.from) },
+  unrest(p) { const c = MOCK.coins.findLast(c => c.date === p.date && c.name === p.why && restDays(c).some(d => d >= MOCK.today)); if (c) { if (c.date < MOCK.today) c.memo = addDays(MOCK.today, -1); else c.state = '되돌림' } }
+};
+const note = (type, name, coin = 0, state = '', memo = '', date = MOCK.today) => MOCK.coins.push({date, type, name, coin, state, memo});
+const lookCall = async (f, p) => { if (PEEK.includes(f) && f !== 'load') return byNet(f, p); MOVE[f](p); return copy(MOCK) };
+const call = (f, p) => LOOK ? lookCall(f, p) : LIVE ? WAY(f, p) : new Promise((ok, no) => setTimeout(() => { try { ok(JSON.parse(JSON.stringify(window[f](p)))) } catch (e) { no(e) } }, 30));
 let popT; const pop = h => { const e = $('#pop'); e.innerHTML = h; e.hidden = false; clearTimeout(popT); popT = setTimeout(() => e.hidden = true, 3200) };
 const set = s => { S = s; T = tally(S) };
 async function run(f, p, done) { if (U.busy) return; U.busy = true; const was = T.today;
@@ -725,7 +748,7 @@ const HOW2 = [['이번 주 미션', '사과즙과 야채를 먹은 날 <b class=
 const dayN = (d = S.today) => Math.max(0, Math.round((Date.parse(d) - Date.parse('2026-12-25')) / 864e5)), VT = d => { const n = dayN(d); return VET[n < 57 ? n * 16 % 57 : n % VET.length] }, SY = d => SAY[dayN(d) % SAY.length];
 const PAST = () => Array.from({length: Math.min(dayN(), 200)}, (_, i) => addDays(S.today, -i));
 const sayBox = ([s, w, m]) => `<div class="say1"><span class="wh">오늘의 좋은 말</span><h2>${s}</h2><small>${w}</small><p>${m}</p></div>`, vetDoc = ([, , o, a, t, v], p) => `<div class="doc gd" tabindex="-1" id="da"><b class="w">${p == null ? '' : +p === a ? '맞았어요! ' : '정답은 '}${o[a]}</b>${t}</div><p class="vt"><b>수의사 한마디</b>${v}</p>`;
-const didRead = () => { try { return localStorage.getItem('read') === S.today } catch (_) { return U.rdone === S.today } };
+const didRead = () => { if (LOOK) return U.rdone === S.today; try { return localStorage.getItem('read') === S.today } catch (_) { return U.rdone === S.today } };
 function gate() { if (PH() || window.NOFX || didRead() || U.st) return; U.t = 'daily'; U.dq = null; scrollTo(0, 0) }
 const V = {
 daily() { const x = VT(), [k, q, o] = x, p = U.dq;
@@ -833,10 +856,10 @@ function mic() { if (rec) { try { rec.stop() } catch (_) {} return } hush(); con
   try { me.start() } catch (_) { rec = null; noMic = true; u.on = false; draw() } }
 async function play(x, rate) { hush(); const me = stopId, L = [x.en, ...x.s.map(l => l[0])]; for (let i = 0; i < L.length; i++) { if (me !== stopId || !U.st) return; document.querySelectorAll('#ens .ln').forEach((e, j) => e.classList.toggle('on', j === i)); try { await speak(L[i], rate) } catch (_) { if (me === stopId) pop('지금은 소리가 안 나와요'); break } } if (me === stopId) document.querySelectorAll('#ens .on').forEach(e => e.classList.remove('on')) }
 const DEMO = [['한 달 끝 (다 자람)', {stage: 3, gauge: 0}], ['첫날 (갓 태어남)', {stage: 0, gauge: 0, on: 1, noname: true}], ['할 일이 밀린 날', {stage: 3, gauge: 35}], ['많이 밀려 아픈 날', {stage: 3, gauge: 80}]];
-async function everything() { if (U.busy || T.today) { if (T.today) party(); return } U.busy = true; U.demo = {stage: 3, gauge: 0}; U.demoI = null; for (const t of S.tasks) if (!t.done && !t.eng) await call('check', {label: S.label, row: t.row, name: t.name, done: true}); const x = nextST(); set(await call('story', {id: 'E' + x.n, name: x.ko})); U.busy = false; party(); draw() }
+async function everything() { if (U.busy || T.today) { if (T.today) party(); return } U.busy = true; if (!LOOK) U.demo = {stage: 3, gauge: 0}; U.demoI = null; for (const t of S.tasks) if (!t.done && !t.eng) await call('check', {label: S.label, row: t.row, name: t.name, done: true}); const x = nextST(); set(await call('story', {id: 'E' + x.n, name: x.ko})); U.busy = false; party(); draw() }
 function draw(f) { document.body.classList.toggle('phone', PH()); document.body.classList.toggle('dl', U.t === 'daily'); $('header').innerHTML = Object.entries(TABS).filter(([k]) => !PH() || k === 'home' || k === 'time').map(([k, n]) => `<button id="t-${k}" data-t="${k}" aria-pressed="${k === U.t}">${n}</button>`).join('') + (PH() ? '' : `<span class="x2"><button id="rr" data-t="rest" aria-pressed="${U.t === 'rest'}">아파요 · 여행 가요</button><button id="vb" data-t="vets" aria-pressed="${U.t === 'vets'}">수의사 이야기</button></span><button class="how1" id="t-how" data-t="how" aria-pressed="${U.t === 'how'}">사용법</button>`) + `<button class="find" id="fw" data-find="1">낱말 찾기</button><span class="coin"><span>🔥 ${T.run}일</span><i class="c"></i>${won(T.total)}</span>`;
-  $('#demo').hidden = LIVE; if (!LIVE) $('#demo').innerHTML = '<span>구경용이에요. 눌러도 저장되지 않아요.</span>' + DEMO.map(([n], i) => `<button id="m${i}" data-demo="${i}" aria-pressed="${U.demoI === i}">${n}</button>`).join('') + (PH() ? '' : '<button id="ms" data-tosay="1">말하기 해 보기</button><button id="mf" data-full="1">오늘 다 끝내 보기</button>');
-  document.documentElement.style.setProperty('--hh', $('header').offsetHeight + 'px'); document.documentElement.style.setProperty('--dh', LIVE ? '0px' : $('#demo').offsetHeight + 'px');
+  $('#demo').hidden = LIVE && !LOOK; if (!LIVE || LOOK) $('#demo').innerHTML = (LOOK ? `<span><b>엄마 보기</b> 마음껏 눌러도 진짜 기록은 안 바뀌어요.</span><button id="mr" data-real="1" aria-pressed="${U.demoI == null && !U.blank}">지금 진짜 모습</button><button id="mb" data-blank="1" aria-pressed="${U.demoI == null && !!U.blank}">아침 (아무것도 안 한 날)</button>` : '<span>구경용이에요. 눌러도 저장되지 않아요.</span>') + DEMO.map(([n], i) => `<button id="m${i}" data-demo="${i}" aria-pressed="${U.demoI === i}">${n}</button>`).join('') + (PH() ? '' : '<button id="ms" data-tosay="1">말하기 해 보기</button><button id="mf" data-full="1">오늘 다 끝내 보기</button>');
+  document.documentElement.style.setProperty('--hh', $('header').offsetHeight + 'px'); document.documentElement.style.setProperty('--dh', LIVE && !LOOK ? '0px' : $('#demo').offsetHeight + 'px');
   $('#m').innerHTML = V[U.t](); LIFE.on(); film(); if (f) document.getElementById(f)?.focus({preventScroll: true}) }
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.dataset.f; if (f === 'dic') { look($('#dq').value); $('#dq').blur(); return } const v = e.target.querySelector('input').value.trim(); if (!v) { if (f === 'mis') pop('무엇인지 먼저 적어 주세요'); return } if (f === 'said') { said([v]); return } if (f === 'rename') { run('naming', {id: e.target.dataset.n, name: v}, () => pop('이제 ' + esc(v) + '!')); return } if (f === 'mis') { const m = S.mis.find(x => x.n === e.target.dataset.n); run('stamp', {n: m.n, name: m.name, txt: v, done: true}, () => pop('도장을 찍었어요!')); return } if (f === 'friend') { const n = e.target.dataset.n; $('#win').open && $('#win').close(); run('naming', {id: 'A' + n, name: v}, () => pop('안녕, ' + esc(v) + '!')); return } if (U.demo) U.demo.noname = false; if (f === 'naming') run('naming', {id: PM(S.day), name: v}, () => pop('안녕, ' + esc(v) + '!')); else { U.un = {t: v, f: 'unmore', p: {label: S.label, name: v}}; run('more', {label: S.label, name: v}) } });
 document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset, u = U.st, x = u && ALL().find(a => a.id === u.n);
@@ -848,14 +871,15 @@ document.addEventListener('click', e => { const b = e.target.closest('button'); 
   if (d.find) { openFind(); return } if (d.close) { $('#dic').close(); return } if (d.look) { look(d.look, U.dw ? 1 : 0); return } if (d.dback) { look(U.dh.pop(), 2); return }
   if (d.pace) { const v = pace(d.pace); draw(b.id); once(d.say, 0, v); return } if (d.say) { once(d.say); return } if (d.play) { const v = pace('p'); draw(b.id); play(x, v); return } if (b.closest('form')) return;
   if (d.dq) { U.dq = d.dq; draw('da'); return }
-  if (d.dgo) { try { localStorage.setItem('read', S.today) } catch (_) {} U.rdone = S.today; U.t = 'home'; scrollTo(0, 0); draw(); return }
+  if (d.dgo) { try { if (!LOOK) localStorage.setItem('read', S.today) } catch (_) {} U.rdone = S.today; U.t = 'home'; scrollTo(0, 0); draw(); return }
   if (d.t) { hush(); U.g = null; U.t = d.t; U.cur = U.st = null; U.ko = false; U.say = ''; U.rw = U.rd = null; scrollTo(0, 0) }
   else if (d.rw) { U.rw = d.rw; U.rd = null }
   else if (d.rday) { const [a, b] = U.rd || []; U.rd = a && !b ? [a, d.rday] : [d.rday] }
   else if (d.rok) { const [a, b] = U.rd || [S.today, S.today]; run('rest', {why: U.rw, from: a, to: b}, () => { U.rw = U.rd = null; U.skip = U.skip.filter(k => k !== 'rest'); if (a === S.today) U.t = 'home'; scrollTo(0, 0); pop('엄마에게 알렸어요!') }); return }
   else if (d.unrest) { const [date, why] = d.unrest.split('|'); run('unrest', {date, why}, () => pop('취소했어요')); return }
   else if (d.tosay) { hush(); U.t = 'eng'; U.cur = null; U.demoI = null; U.st = {n: 'E' + nextST().n, i: 1}; scrollTo(0, 0) }
-  else if (d.demo) { U.skip = []; U.g = null; U.demoI = +d.demo; U.demo = {...DEMO[d.demo][1]}; U.t = 'home'; U.st = U.cur = null; U.say = '' }
+  else if (d.real || d.blank) { hush(); lookSet(d.blank); Object.assign(U, {t: 'home', skip: [], g: null, demo: null, demoI: null, blank: !!d.blank, st: null, cur: null, un: null, say: '', rw: null, rd: null, dq: null, rdone: null}); scrollTo(0, 0); gate() }
+  else if (d.demo) { if (LOOK) { lookSet(true); U.un = null } U.skip = []; U.g = null; U.demoI = +d.demo; U.demo = {...DEMO[d.demo][1]}; U.t = 'home'; U.st = U.cur = null; U.say = '' }
   else if (d.skip) { U.skip = U.skip.filter(k => k !== d.skip); if (d.skip === 'sick' || d.skip === 'rest') U.skip.push(d.skip); else { U.skip.push(d.skip); const left = JOB().filter(x => !x.done && (!x.ac || x.open)); if (left.every(x => U.skip.includes(x.k))) U.skip = U.skip.filter(k => k === 'sick' || k === 'rest' || k === d.skip) } }
   else if (d.do) { const t = care().find(a => a.row === +d.do); S.tasks.find(a => a.row === +d.do).done = !t.done; U.say = t.done ? '' : t.care + ', 고마워! 기운이 나.'; if (!t.done) LIFE.joy = performance.now(); U.un = t.done ? null : {t: t.name, f: 'check', p: {label: S.label, row: t.row, name: t.name, done: false}}; const o = T; draw(b.id); T = o; run('check', {label: S.label, row: t.row, name: t.name, done: !t.done}); if (!t.done) scene(t.care); return }
   else if (d.mis) { const m = S.mis.find(x => x.n === d.mis); run('stamp', {n: m.n, name: m.name, txt: '', done: !m.done}, () => pop(m.done ? '되돌렸어요' : '도장을 찍었어요!')); return }
@@ -875,9 +899,9 @@ document.addEventListener('click', e => { const b = e.target.closest('button'); 
   else return;
   draw(b.id) });
 document.addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS') U.all = e.target.open }, true);
-let seen = Date.now(); document.addEventListener('visibilitychange', async () => { if (!document.hidden && LIVE && Date.now() - seen > 60000 && !U.st && !U.busy) { seen = Date.now(); try { set(await call('load')); if (!$('#fx').open && !$('#win').open) gate(); draw() } catch (_) {} } });
+let seen = Date.now(); document.addEventListener('visibilitychange', async () => { if (!document.hidden && LIVE && !LOOK && Date.now() - seen > 60000 && !U.st && !U.busy) { seen = Date.now(); try { set(await call('load')); if (!$('#fx').open && !$('#win').open) gate(); draw() } catch (_) {} } });
 // 못 열면 진짜 까닭을 작은 글로 같이 보여 준다(사진 한 장으로 알 수 있게)
-async function start() { if (!LIVE) { U.demoI = 0; U.demo = {...DEMO[0][1]} } let w = '자료'; try { const s = await first(); w = '화면'; set(s); gate(); draw() } catch (e) { console.error(e);
+async function start() { if (!LIVE) { U.demoI = 0; U.demo = {...DEMO[0][1]} } let w = '자료'; try { const s = await first(); w = '화면'; if (LOOK) { document.title = '엄마 보기'; document.body.classList.add('look'); REAL = s; lookSet() } else set(s); gate(); draw() } catch (e) { console.error(e);
   $('#m').innerHTML = '<div class="pg"><h1>아직 못 열었어요</h1><p>잠시 뒤 아래를 눌러 주세요. 그래도 안 되면 이 화면을 찍어 엄마에게 보내 주세요.</p><button class="big go" id="again">다시 열기</button><p class="note" id="why"></p></div>';
   $('#why').textContent = `${w}: ${e?.message || e} · ${navigator.userAgent}`; $('#again').onclick = () => { $('#m').innerHTML = '<div class="pg"><h1>동물 친구를 부르고 있어요</h1></div>'; start() } } }
 start();
